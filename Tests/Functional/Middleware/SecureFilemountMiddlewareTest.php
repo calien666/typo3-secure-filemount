@@ -83,6 +83,19 @@ final class SecureFilemountMiddlewareTest extends AbstractFolderAccessTestCase
     }
 
     #[Test]
+    public function deliveryLeavesNoTemporaryCopy(): void
+    {
+        $temporaryFiles = Environment::getVarPath() . '/transient/fal-tempfile-*';
+        $before = glob($temporaryFiles);
+        $this->actAsFrontendUser(2, [1]);
+
+        $response = $this->processRequest('/secure-dl/secure/restricted/doc.txt');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame($before, glob($temporaryFiles));
+    }
+
+    #[Test]
     public function requestOutsideAnyProtectedStorageIsDelegatedToTheNextHandler(): void
     {
         $this->actAsAnonymous();
