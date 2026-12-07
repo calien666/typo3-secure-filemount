@@ -8,7 +8,11 @@ use Calien\SecureFilemount\Service\FolderAccessService;
 use Calien\SecureFilemount\Tests\Functional\AbstractFolderAccessTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\StorageRepository;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 final class FolderAccessServiceTest extends AbstractFolderAccessTestCase
 {
@@ -121,6 +125,85 @@ final class FolderAccessServiceTest extends AbstractFolderAccessTestCase
         self::assertFalse(
             $this->get(FolderAccessService::class)->checkResourceAccess($storage, '/secure/fallback/file.txt')
         );
+    }
+
+    /**
+     * Storage 1 keeps its processed files in storage 2, which has other access rights.
+     *
+     * @param int[] $frontendGroupIds
+     */
+    #[Test]
+    #[DataProvider('processedFileInOtherStorageMatrix')]
+    public function processedFileInOtherStorageUsesTheRightsOfTheOriginal(
+        string $originalIdentifier,
+        array $frontendGroupIds,
+        bool $expected
+    ): void {
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/processing_storage.csv');
+        $connectionPool = $this->get(ConnectionPool::class);
+        $connectionPool->getConnectionForTable('sys_file_storage')->update(
+            'sys_file_storage',
+            ['processingfolder' => '2:/_processed_/'],
+            ['uid' => 1]
+        );
+        $processingStoragePath = Environment::getPublicPath() . '/processing';
+        GeneralUtility::mkdir_deep($processingStoragePath . '/_processed_');
+        GeneralUtility::mkdir_deep($processingStoragePath . '/secure/restricted');
+        GeneralUtility::mkdir_deep($processingStoragePath . '/secure/fallback');
+        file_put_contents($processingStoragePath . '/_processed_/csm_file_0123456789.txt', 'processed');
+
+        $storageRepository = $this->get(StorageRepository::class);
+        $original = $storageRepository->getStorageObject(1)->getFile($originalIdentifier);
+        self::assertInstanceOf(File::class, $original);
+        $connectionPool->getConnectionForTable('sys_file_processedfile')->insert(
+            'sys_file_processedfile',
+            [
+                'storage' => 2,
+                'original' => $original->getUid(),
+                'identifier' => '/_processed_/csm_file_0123456789.txt',
+                'name' => 'csm_file_0123456789.txt',
+                'task_type' => 'Image.CropScaleMask',
+                'configuration' => serialize([]),
+            ]
+        );
+        $this->actAsFrontendUser(2, $frontendGroupIds);
+
+        self::assertSame(
+            $expected,
+            $this->get(FolderAccessService::class)->checkResourceAccess(
+                $storageRepository->getStorageObject(2),
+                '/_processed_/csm_file_0123456789.txt'
+            )
+        );
+    }
+
+    public static function processedFileInOtherStorageMatrix(): \Generator
+    {
+        yield 'same folder in both storages, group of the original is granted' => [
+            'originalIdentifier' => '/secure/restricted/doc.txt',
+            'frontendGroupIds' => [1],
+            'expected' => true,
+        ];
+        yield 'same folder in both storages, group of the processing storage is denied' => [
+            'originalIdentifier' => '/secure/restricted/doc.txt',
+            'frontendGroupIds' => [2],
+            'expected' => false,
+        ];
+        yield 'folder only exists in the storage of the original' => [
+            'originalIdentifier' => '/secure/anylogin/doc.txt',
+            'frontendGroupIds' => [9],
+            'expected' => true,
+        ];
+        yield 'storage-level fallback grants the group of the original storage' => [
+            'originalIdentifier' => '/secure/fallback/file.txt',
+            'frontendGroupIds' => [1],
+            'expected' => true,
+        ];
+        yield 'storage-level fallback denies the group of the processing storage' => [
+            'originalIdentifier' => '/secure/fallback/file.txt',
+            'frontendGroupIds' => [2],
+            'expected' => false,
+        ];
     }
 
     #[Test]
