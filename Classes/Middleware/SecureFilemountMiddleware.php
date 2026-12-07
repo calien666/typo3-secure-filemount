@@ -81,7 +81,7 @@ final class SecureFilemountMiddleware implements MiddlewareInterface
                 return $handler->handle($request);
             }
 
-            $stream = new Stream($file->getForLocalProcessing());
+            $stream = new Stream($file->getForLocalProcessing(false));
             $mime = $file->getMimeType();
             if (array_key_exists($file->getExtension(), $this->mimeTypeMappings)) {
                 $mime = $this->mimeTypeMappings[$file->getExtension()];
