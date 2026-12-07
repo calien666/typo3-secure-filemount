@@ -63,7 +63,7 @@ final class FolderAccessService
         // otherwise look into file storage
         $datasetGroupArray = $feUser->getGroupIds();
         $folderAccess = $this->findDirectoryAccess($storage, $identifier);
-        $storageRecord = $storage->getStorageRecord();
+        $storageRecord = $this->getStorageOfOriginal($storage, $identifier)->getStorageRecord();
         $groupArray = $folderAccess instanceof Folder
             ? $folderAccess->getFeGroups()
             : GeneralUtility::intExplode(',', (string)($storageRecord['fe_groups'] ?? ''), true);
@@ -86,8 +86,10 @@ final class FolderAccessService
         }
 
         // if the file is processed, e.g. image, get original
-        // as we want the access rights of original file
+        // as we want the access rights of original file,
+        // which may be located in another storage
         if ($file instanceof ProcessedFile) {
+            $storage = $file->getOriginalFile()->getStorage();
             $identifier = $file->getOriginalFile()->getIdentifier();
         }
 
@@ -122,5 +124,15 @@ final class FolderAccessService
         }
 
         return $accessibleFolder;
+    }
+
+    private function getStorageOfOriginal(ResourceStorage $storage, string $identifier): ResourceStorage
+    {
+        if (!$storage->isWithinProcessingFolder($identifier)) {
+            return $storage;
+        }
+
+        $file = $storage->getFile($identifier);
+        return $file instanceof ProcessedFile ? $file->getOriginalFile()->getStorage() : $storage;
     }
 }
