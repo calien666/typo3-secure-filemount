@@ -66,8 +66,8 @@ Prerequisites:
 ```bash
 echo '>> Create release' ; \
   RELEASE_BRANCH='main' ; \
-  RELEASE_VERSION='3.0.1' ; \
-  NEXT_DEV_VERSION='3.0.2' ; \
+  RELEASE_VERSION='3.0.2' ; \
+  NEXT_DEV_VERSION='3.0.3' ; \
   git checkout main && \
   git fetch --all && \
   git pull --rebase && \
